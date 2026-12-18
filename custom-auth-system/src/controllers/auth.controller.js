@@ -19,9 +19,9 @@ export const register = async (req, res) => {
     const existingUser = await User.findOne({ email }).lean();
 
     if (existingUser) {
-      // Timing-attack & enumeration defense:
-      // Still run hashPassword() so this branch takes roughly the same time
-      // as a real registration, and return the exact same generic response.
+      //* Timing-attack & enumeration defense:
+      //* Still run hashPassword() so this branch takes roughly the same time
+      //* as a real registration, and return the exact same generic response.
       await hashPassword(password);
       return res.status(201).json({
         message:

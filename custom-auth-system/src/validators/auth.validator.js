@@ -10,7 +10,7 @@ export const registerSchema = z.object({
   password: z
     .string({ required_error: "Password is required" })
     .min(8, "Password must be at least 8 characters long")
-    // Cap max length to prevent DoS attacks where an attacker sends a 10MB password
-    // to force Argon2id to burn excessive CPU/memory.
+    //* Cap max length to prevent DoS attacks where an attacker sends a 10MB password
+    //* to force Argon2id to burn excessive CPU/memory.
     .max(128, "Password cannot exceed 128 characters"),
 });

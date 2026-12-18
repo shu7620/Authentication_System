@@ -8,7 +8,7 @@ const verificationTokenSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
-    // Always store the SHA-256 hash of the random token sent via email
+    //* Always store the SHA-256 hash of the random token sent via email
     tokenHash: {
       type: String,
       required: true,
@@ -22,7 +22,7 @@ const verificationTokenSchema = new mongoose.Schema(
     expiresAt: {
       type: Date,
       required: true,
-      // Auto-cleanup expired verification links via MongoDB TTL index
+      //* Auto-cleanup expired verification links via MongoDB TTL index
       index: { expires: 0 },
     },
   },
