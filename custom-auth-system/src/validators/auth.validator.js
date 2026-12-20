@@ -26,3 +26,29 @@ export const loginSchema = z.object({
     .min(1, "Password is required")
     .max(128, "Password cannot exceed 128 characters"),
 });
+
+export const emailOnlySchema = z.object({
+  email: z
+    .string({ required_error: "Email is required" })
+    .trim()
+    .toLowerCase()
+    .email("Please provide a valid email address")
+    .max(254),
+});
+
+export const verifyEmailSchema = z.object({
+  token: z
+    .string({ required_error: "Verification token is required" })
+    .min(32, "Invalid token format"),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z
+    .string({ required_error: "Reset token is required" })
+    .min(32, "Invalid token format"),
+
+  newPassword: z
+    .string({ required_error: "New Password is required" })
+    .min(8, "Password must be at least 8 characters long")
+    .max(128, "Password cannot exceed 128 characters"),
+});

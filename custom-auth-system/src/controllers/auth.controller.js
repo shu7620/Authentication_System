@@ -1,7 +1,14 @@
 import { User } from "../models/User.js";
 import { hashPassword, verifyPassword } from "../utils/password.js";
-import { registerSchema, loginSchema } from "../validators/auth.validator.js";
+import {
+  registerSchema,
+  loginSchema,
+  emailOnlySchema,
+  verifyEmailSchema,
+  resetPasswordSchema,
+} from "../validators/auth.validator.js";
 import { RefreshToken } from "../models/RefreshToken.js";
+import {} from "../models/RefreshToken.js";
 import { redisClient } from "../config/redis.js";
 import {
   signAccessToken,
@@ -10,9 +17,76 @@ import {
   getRefreshCookieOptions,
   hashToken,
 } from "../utils/tokens.js";
+import { VerificationToken } from "../models/VerificationToken.js";
+import { sendEmail } from "../utils/email.js";
+
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+
+/**
+// * Helper: Revokes EVERY active session for a user across all devices.
+// * 1. Increments user.tokenVersion so all existing Access JWTs fail requireAuth.
+// * 2. Updates the Redis tokenVersion cache immediately.
+// * 3. Marks all RefreshTokens in MongoDB as revoked & removes them from Redis.
+ */
+
+const revokeAllUserSessions = async (userId) => {
+  const updateUser = await User.findByIdAndUpdate(
+    userId,
+    { $inc: { tokenVersion: 1 } },
+    { new: true },
+  ).select("tokenVersion");
+
+  if (updateUser) {
+    //* keep redis cache in sync so old access JWTs are rejected immediately
+    await redisClient.set(
+      `user:tv:${userId}`,
+      String(updateUser.tokenVersion),
+      "EX",
+      300,
+    );
+  }
+
+  const activeTokens = await RefreshToken.find({
+    userId,
+    isRevoked: false,
+  }).select("tokenHash");
+
+  if (activeTokens.length > 0) {
+    await RefreshToken.updateMany(
+      { userId, isRevoked: false },
+      { isRevoked: true },
+    );
+
+    const redisKeys = activeTokens.map((t) => `rt:{t.tokenHash}`);
+    await redisClient.del(...redisKeys);
+  }
+};
+
+/**
+// * Helper: Creates a single-use hashed verification/reset token.
+// * Deletes any older unused tokens of the same type for this user.
+*/
+
+const issueVerificationToken = async (userId, type, ttlMinutes) => {
+  //* Invalidate any previous pending tokens of the same type
+  await VerificationToken.deleteMany({ userId, type });
+
+  const rawToken = generateRefreshToken();
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+
+  await VerificationToken.create({
+    userId,
+    tokenHash,
+    type,
+    expiresAt,
+  });
+
+  return rawToken;
+};
 
 export const register = async (req, res) => {
   try {
@@ -46,10 +120,22 @@ export const register = async (req, res) => {
 
     // * 4. Create the user in MongoDB
     // * Never accept `role` from req.body (prevents Mass Assignment attacks!)
-    await User.create({
+    const newUser = await User.create({
       email,
       passwordHash,
       // * role defaults to "user" from the Mongodb schema
+    });
+
+    const rawVerifyToken = await issueVerificationToken(
+      newUser._id,
+      "EMAIL_VERIFICATION",
+      60 * 24, //* 24 hrs
+    );
+
+    await sendEmail({
+      to: email,
+      subject: "Verify your email",
+      text: `Verify your account here:\n${CLIENT_URL}/verify-email?token=${rawVerifyToken}`,
     });
 
     // * 5. Return a generic success response without exposing internal fields
@@ -84,7 +170,7 @@ export const login = async (req, res) => {
 
     //* Explicitly include passwordhash because schema has select: false
     const user = await User.findOne({ email, isDeleted: false }).select(
-      "+passwodHash",
+      "+passwordHash",
     );
 
     if (!user) {
@@ -125,7 +211,7 @@ export const login = async (req, res) => {
     );
 
     //* 3. Send Refresh Token in an HttpOnly cookie & Access Token in JSON body
-    res.cookie("refershToken", rawrefreshToken, getRefreshCookieOptions());
+    res.cookie("refreshToken", rawrefreshToken, getRefreshCookieOptions());
 
     return res.status(200).json({
       accessToken,
@@ -142,9 +228,11 @@ export const login = async (req, res) => {
   }
 };
 
-export const referesh = async (req, res) => {
+export const refresh = async (req, res) => {
   try {
+    
     const rawToken = req.cookies?.refreshToken;
+    console.log("Raw Refresh Token:", rawToken);
     if (!rawToken) {
       return res.status(401).json({ error: "Refresh token missing" });
     }
@@ -153,6 +241,7 @@ export const referesh = async (req, res) => {
 
     //* Look up the token in MongoDB
     const storedToken = await RefreshToken.findOne({ tokenHash: incomingHash });
+    console.log("Stored Refresh Token:", storedToken);
     if (!storedToken) {
       res.clearCookie("refreshToken", getRefreshCookieOptions());
       return res.status(401).json({ error: "Invalid refresh token" });
@@ -279,4 +368,162 @@ export const getMe = async (req, res) => {
     return res.status(404).json({ error: "User not found" });
   }
   return res.status(200).json({ user });
+};
+
+export const verifyEmail = async (req, res) => {
+  try {
+    const parsed = verifyEmailSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid verification token" });
+    }
+
+    const tokenHash = hashToken(parsed.data.token);
+
+    //* Find and automatically delete the token so it can never be reused
+    const record = await VerificationToken.findOneAndDelete({
+      tokenHash,
+      type: "EMAIL_VERIFICATION",
+      expiresAt: { $gt: new Date() },
+    });
+
+    if (!record) {
+      return res
+        .status(400)
+        .json({ error: "Verification link is invalid or expired" });
+    }
+    await User.findByIdAndUpdate(record.userId, { isEmailVerified: true });
+
+    return res.status(200).json({ message: "Email verified successfully" });
+  } catch (error) {
+    console.error("Verify email error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const resendVerification = async (req, res) => {
+  try {
+    const parsed = emailOnlySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Valid email is required" });
+    }
+    const { email } = parsed.data;
+    const user = await User.findOne({ email, isDeleted: false });
+
+    //* Generic response prevents leaking whether the email exists or is already verified
+    if (user && !user.isEmailVerified) {
+      const rawToken = await issueVerificationToken(
+        user._id,
+        "EMAIL_VERIFICATION",
+        60 * 24, //24 hrs
+      );
+
+      await sendEmail({
+        to: email,
+        subject: "Verify your email",
+        text: `Verify your account here:\n${CLIENT_URL}/verify-email?token=${rawToken}`,
+      });
+    }
+
+    return res.status(200).json({
+      message:
+        "If an unverified account exists for this email, a new verification link has been sent.",
+    });
+  } catch (error) {
+    console.error("Resend Verification error: ", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const forgotPassword = async (req, res) => {
+  try {
+    const parsed = emailOnlySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Valid email is required" });
+    }
+
+    const { email } = parsed.data;
+    const user = await User.findOne({ email, isDeleted: false });
+
+    if (user) {
+      //* short 15-min TTL for password reset links
+      const rawToken = await issueVerificationToken(
+        user._id,
+        "PASSWORD_RESET",
+        15,
+      );
+
+      await sendEmail({
+        to: email,
+        subject: "Reset your password",
+        text: `Reset your password here (expires in 15 minutes):\n${CLIENT_URL}/reset-password?token=${rawToken}`,
+      });
+    }
+    return res.status(200).json({
+      message:
+        "If an account exists for this email, a password reset link has been sent.",
+    });
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "Validation failed",
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const { token, newPassword } = parsed.data;
+    const tokenHash = hashToken(token);
+
+    //* Automatically find & delete the single-use reset token
+    const record = await VerificationToken.findOneAndDelete({
+      tokenHash,
+      type: "PASSWORD_RESET",
+      expiresAt: { $gt: new Date() },
+    });
+
+    if (!record) {
+      return res
+        .status(400)
+        .json({ error: "Password reset link is invalid or expired" });
+    }
+
+    //* Update password hash with Argon2id
+    const newHash = await hashPassword(newPassword);
+    await User.findByIdAndUpdate(record.userId, { passwordHash: newHash });
+
+    //* Security critical: kick out all existing sessions on every device
+    await revokeAllUserSessions(record.userId);
+
+    res.clearCookie("refreshToken", getRefreshCookieOptions());
+
+    return res.status(200).json({
+      message:
+        "Password reset successful. Please log in again with your new password.",
+    });
+  } catch (error) {
+    console.error("Reset Password error: ", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+export const logoutAll = async (req, res) => {
+  try {
+    await revokeAllUserSessions(req.user.id);
+    res.clearCookie("refreshToken", getRefreshCookieOptions());
+
+    return res.status(200).json({
+      message:
+        "Lo                                                                               gged out from all devices successfully",
+    });
+  } catch (error) {
+    console.error("Logout all error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
 };

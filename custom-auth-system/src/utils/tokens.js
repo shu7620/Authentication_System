@@ -17,7 +17,7 @@ export const signAccessToken = (user) => {
     {
       sub: user._id.toString(), //* Standard JWT claim for Subject (User ID)
       role: user.role,
-      tv: user.tokenVersion, //* Token Version: lets us invalidate all old JWTs on logout-all/password reset
+      tv: user.tokenVersion??0, //* Token Version: lets us invalidate all old JWTs on logout-all/password reset
     },
     ACCESS_SECRET,
     {

@@ -19,6 +19,7 @@ export const requireAuth = async (req, res, next) => {
     //* 3. Check cached tokenVersion in Redis first (ultra-fast, avoids hitting MongoDB on every request)
     let cachedVersion = await redisClient.get(`user:tv:${userId}`);
 
+    
     if (cachedVersion === null) {
       //* cache miss: fetch from mongodb and warm the cache for 5 minutes
       const user = await User.findOne({ _id: userId, isDeleted: false })
@@ -29,7 +30,7 @@ export const requireAuth = async (req, res, next) => {
         return res.status(401).json({ error: "Invalid session" });
       }
 
-      cachedVersion = String(user.tokenVersion);
+      cachedVersion = String(user.tokenVersion??0);
       await redisClient.set(`user:tv:${userId}`, cachedVersion, "EX", 300);
     }
 
@@ -45,8 +46,9 @@ export const requireAuth = async (req, res, next) => {
     };
 
     next();
-  } catch (err) {
+  } catch (error) {
     //* Keep error generic so attackers can't distinguish expired vs tampered tokens
+    
     return res.status(401).json({ error: "Invalid or expired token" });
   }
 };
