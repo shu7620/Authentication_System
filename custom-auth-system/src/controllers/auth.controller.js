@@ -19,7 +19,11 @@ import {
 } from "../utils/tokens.js";
 import { VerificationToken } from "../models/VerificationToken.js";
 import { sendEmail } from "../utils/email.js";
-
+import {
+  isLoginLocked,
+  recordFailedLogin,
+  clearFailedLogins,
+} from "../utils/loginAttempts.js";
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
@@ -168,6 +172,15 @@ export const login = async (req, res) => {
 
     const { email, password } = parsed.data;
 
+    const ip = req.ip || "unknown";
+
+    if (await isLoginLocked(email, ip)) {
+      return res.status(429).json({
+        error:
+          "Too many failed attempts for this account. Try again in 15 minutes.",
+      });
+    }
+
     //* Explicitly include passwordhash because schema has select: false
     const user = await User.findOne({ email, isDeleted: false }).select(
       "+passwordHash",
@@ -177,13 +190,17 @@ export const login = async (req, res) => {
       //* Timing-attack defense: run a dummy hash verification so response time
       //* matches the branch where the user actually exists.
       await hashPassword(password);
+      await recordFailedLogin(email, ip);
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
     const isPasswordValid = await verifyPassword(user.passwordHash, password);
     if (!isPasswordValid) {
+      await recordFailedLogin(email, ip);
       return res.status(401).json({ error: "Invalid email or password" });
     }
+
+    await clearFailedLogins(email, ip);
 
     //* Issue Tokens
     const accessToken = signAccessToken(user);
@@ -230,7 +247,6 @@ export const login = async (req, res) => {
 
 export const refresh = async (req, res) => {
   try {
-    
     const rawToken = req.cookies?.refreshToken;
     console.log("Raw Refresh Token:", rawToken);
     if (!rawToken) {
