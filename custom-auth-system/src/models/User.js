@@ -34,6 +34,21 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    //* Updated fr 2FA
+    twoFactorEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    twoFactorSecret: {
+      type: String,
+      select: false,
+    },
+    //* Store SHA-256 hashes of one-time recovery codes (never plaintext)
+    twoFactorRecoveryCodes: {
+      type: [String],
+      select: false,
+      default: [],
+    },
   },
   {
     timestamps: true,

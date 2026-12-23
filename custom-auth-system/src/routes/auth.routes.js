@@ -18,6 +18,14 @@ import {
   emailActionLimiter,
 } from "../middleware/rateLimit.middleware.js";
 import { verifyOrigin } from "../middleware/csrf.middleware.js";
+import {
+  setup2FA,
+  enable2FA,
+  verify2FALogin,
+  getActivesessions,
+  revokeSession,
+} from "../controllers/advancedAuth.controller.js";
+import { requireRole } from "../middleware/rbac.middleware.js";
 
 const router = Router();
 
@@ -39,5 +47,24 @@ router.post("/resend-verification", emailActionLimiter, resendVerification);
 router.post("/forgot-password", emailActionLimiter, forgotPassword);
 router.post("/reset-password", resetPassword);
 router.post("/logout-all", requireAuth, logoutAll);
+
+//* 2FA routes
+router.post("/2fa/setup", requireAuth, setup2FA);
+router.post("/2fa/enable", requireAuth, enable2FA);
+router.post("/2fa/verify-login", loginLimiter, verify2FALogin);
+
+//* Active session management
+router.get("/sessions", requireAuth, getActivesessions);
+router.delete("/sessions/:familyId", requireAuth, revokeSession);
+
+//* Example RBAC-prtected admin route
+router.get(
+  "/admin/dashboard",
+  requireAuth,
+  requireRole("admin"),
+  (req, res) => {
+    res.status(200).json({ message: "Welcome, Admin!", userId: req.user.id });
+  },
+);
 
 export default router;

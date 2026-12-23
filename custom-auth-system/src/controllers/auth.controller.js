@@ -8,7 +8,7 @@ import {
   resetPasswordSchema,
 } from "../validators/auth.validator.js";
 import { RefreshToken } from "../models/RefreshToken.js";
-import {} from "../models/RefreshToken.js";
+
 import { redisClient } from "../config/redis.js";
 import {
   signAccessToken,
@@ -64,7 +64,7 @@ const revokeAllUserSessions = async (userId) => {
       { isRevoked: true },
     );
 
-    const redisKeys = activeTokens.map((t) => `rt:{t.tokenHash}`);
+    const redisKeys = activeTokens.map((t) => `rt:${t.tokenHash}`);
     await redisClient.del(...redisKeys);
   }
 };
@@ -201,6 +201,24 @@ export const login = async (req, res) => {
     }
 
     await clearFailedLogins(email, ip);
+
+    //* If 2FA is enabled, pause login and return a 5-minute challenge token
+    if (user.twoFactorEnabled) {
+      const challengeToken = generateRefreshToken();
+      await redisClient.set(
+        `2fa_challenge:${challengeToken}`,
+        user._id.toString(),
+        "EX",
+        300, //* 5 minutes to enter the 6-digit code
+      );
+
+      return res.status(200).json({
+        require2FA: true,
+        challengeToken,
+        message:
+          "Please provide your 6-digit authenticator code or recovery code.",
+      });
+    }
 
     //* Issue Tokens
     const accessToken = signAccessToken(user);
@@ -345,7 +363,7 @@ export const refresh = async (req, res) => {
 
 export const logout = async (req, res) => {
   try {
-    const rawToken = req.cookie?.refreshToken;
+    const rawToken = req.cookies?.refreshToken;
     if (rawToken) {
       const tokenHash = hashToken(rawToken);
       const storedToken = await RefreshToken.findOne({ tokenHash });
@@ -535,8 +553,7 @@ export const logoutAll = async (req, res) => {
     res.clearCookie("refreshToken", getRefreshCookieOptions());
 
     return res.status(200).json({
-      message:
-        "Lo                                                                               gged out from all devices successfully",
+      message: "Logged out from all devices successfully",
     });
   } catch (error) {
     console.error("Logout all error:", error);
