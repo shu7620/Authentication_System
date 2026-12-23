@@ -24,6 +24,10 @@ import {
   recordFailedLogin,
   clearFailedLogins,
 } from "../utils/loginAttempts.js";
+import {
+  verificationEmailTemplate,
+  passwordResetEmailTemplate,
+} from "../utils/emailTemplates.js";
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
@@ -135,11 +139,12 @@ export const register = async (req, res) => {
       "EMAIL_VERIFICATION",
       60 * 24, //* 24 hrs
     );
+    const verifyUrl = `${CLIENT_URL}/verify-email?token=${rawVerifyToken}`;
+    const emailContent = verificationEmailTemplate(verifyUrl);
 
     await sendEmail({
       to: email,
-      subject: "Verify your email",
-      text: `Verify your account here:\n${CLIENT_URL}/verify-email?token=${rawVerifyToken}`,
+      ...emailContent,
     });
 
     // * 5. Return a generic success response without exposing internal fields
@@ -486,10 +491,12 @@ export const forgotPassword = async (req, res) => {
         15,
       );
 
+      const resetUrl = `${CLIENT_URL}/reset-password?token=${rawToken}`;
+      const emailContent = passwordResetEmailTemplate(resetUrl);
+
       await sendEmail({
         to: email,
-        subject: "Reset your password",
-        text: `Reset your password here (expires in 15 minutes):\n${CLIENT_URL}/reset-password?token=${rawToken}`,
+        ...emailContent,
       });
     }
     return res.status(200).json({
