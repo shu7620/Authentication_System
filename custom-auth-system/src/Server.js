@@ -18,7 +18,7 @@ app.set("trust proxy", 1);
 app.use(helmet());
 
 //* 2. Strict CORS configuration allowing credentials (cookies) only from trusted origins
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "https://localhost:5173")
+const allowedOrigins = (process.env.CLIENT_URL || "https://localhost:5173")
   .split(",")
   .map((o) => o.trim());
 
