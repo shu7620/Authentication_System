@@ -33,7 +33,7 @@ export const requireAuth = async (req, res, next) => {
       cachedVersion = String(user.tokenVersion??0);
       await redisClient.set(`user:tv:${userId}`, cachedVersion, "EX", 300);
     }
-    console.log({ cachedVersion, payloadTv: payload.tv, userId });
+    // console.log({ cachedVersion, payloadTv: payload.tv, userId });
     //* 4. Reject if the token was issued before a password reset or "logout everywhere"
     if (Number(cachedVersion) !== payload.tv) {
       return res.status(401).json({ error: "Session has been revoked" });
