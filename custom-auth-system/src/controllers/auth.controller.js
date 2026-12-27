@@ -28,6 +28,7 @@ import {
   verificationEmailTemplate,
   passwordResetEmailTemplate,
 } from "../utils/emailTemplates.js";
+import { logAuditEvent } from "../utils/auditLogger.js";
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
@@ -134,6 +135,9 @@ export const register = async (req, res) => {
       // * role defaults to "user" from the Mongodb schema
     });
 
+    //* Audit Logging
+    await logAuditEvent({ userId: newUser._id, event: "REGISTER", req });
+
     const rawVerifyToken = await issueVerificationToken(
       newUser._id,
       "EMAIL_VERIFICATION",
@@ -180,6 +184,13 @@ export const login = async (req, res) => {
     const ip = req.ip || "unknown";
 
     if (await isLoginLocked(email, ip)) {
+      //* Audit logging
+      await logAuditEvent({
+        userId: null,
+        event: "LOGIN_LOCKED",
+        req,
+        metadata: { email },
+      });
       return res.status(429).json({
         error:
           "Too many failed attempts for this account. Try again in 15 minutes.",
@@ -196,12 +207,26 @@ export const login = async (req, res) => {
       //* matches the branch where the user actually exists.
       await hashPassword(password);
       await recordFailedLogin(email, ip);
+      //* Audit logging
+      await logAuditEvent({
+        userId: user?._id || null,
+        event: "LOGIN_FAILED",
+        req,
+        metadata: { email },
+      });
+
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
     const isPasswordValid = await verifyPassword(user.passwordHash, password);
     if (!isPasswordValid) {
       await recordFailedLogin(email, ip);
+      await logAuditEvent({
+        userId: user._id,
+        event: "LOGIN_FAILED",
+        req,
+        metadata: { email, reason: "invalid_password" },
+      });
       return res.status(401).json({ error: "Invalid email or password" });
     }
 
@@ -217,6 +242,13 @@ export const login = async (req, res) => {
         300, //* 5 minutes to enter the 6-digit code
       );
 
+      //* Audit Logging
+      await logAuditEvent({
+        userId: user?._id || null,
+        event: "LOGIN_SUCCESS",
+        req,
+      });
+
       return res.status(200).json({
         require2FA: true,
         challengeToken,
@@ -224,6 +256,13 @@ export const login = async (req, res) => {
           "Please provide your 6-digit authenticator code or recovery code.",
       });
     }
+
+    //* Audit Logging
+    await logAuditEvent({
+      userId: user?._id || null,
+      event: "LOGIN_SUCCESS",
+      req,
+    });
 
     //* Issue Tokens
     const accessToken = signAccessToken(user);
@@ -271,7 +310,7 @@ export const login = async (req, res) => {
 export const refresh = async (req, res) => {
   try {
     const rawToken = req.cookies?.refreshToken;
-    console.log("Raw Refresh Token:", rawToken);
+    // console.log("Raw Refresh Token:", rawToken);
     if (!rawToken) {
       return res.status(401).json({ error: "Refresh token missing" });
     }
@@ -305,6 +344,13 @@ export const refresh = async (req, res) => {
         await redisClient.del(...redisKeys);
       }
       res.clearCookie("refreshToken", getRefreshCookieOptions());
+      //* Audit Logging
+      await logAuditEvent({
+        userId: storedToken.userId,
+        event: "REUSE_DETECTED",
+        req,
+        metadata: { familyId: storedToken.familyId },
+      });
       return res
         .status(401)
         .json({ error: "Session compromised. Please log in again." });
@@ -388,10 +434,17 @@ export const logout = async (req, res) => {
         if (rediskeys.length > 0) {
           await redisClient.del(...rediskeys);
         }
+        //* Logging audits
+        await logAuditEvent({
+          userId: storedToken?.userId || null,
+          event: "LOGOUT",
+          req,
+        });
       }
     }
 
     res.clearCookie("refreshToken", getRefreshCookieOptions());
+
     return res.status(200).json({ message: "Logged out successfully" });
   } catch (error) {
     console.error("Logout error:", error);
@@ -430,7 +483,13 @@ export const verifyEmail = async (req, res) => {
         .status(400)
         .json({ error: "Verification link is invalid or expired" });
     }
+
     await User.findByIdAndUpdate(record.userId, { isEmailVerified: true });
+    await logAuditEvent({
+      userId: record.userId,
+      event: "EMAIL_VERIFIED",
+      req,
+    });
 
     return res.status(200).json({ message: "Email verified successfully" });
   } catch (error) {
@@ -498,7 +557,14 @@ export const forgotPassword = async (req, res) => {
         to: email,
         ...emailContent,
       });
+
+      await logAuditEvent({
+        userId: user._id,
+        event: "PASSWORD_RESET_REQUESTED",
+        req,
+      });
     }
+
     return res.status(200).json({
       message:
         "If an account exists for this email, a password reset link has been sent.",
@@ -544,6 +610,11 @@ export const resetPassword = async (req, res) => {
 
     res.clearCookie("refreshToken", getRefreshCookieOptions());
 
+    await logAuditEvent({
+      userId: record.userId,
+      event: "PASSWORD_RESET_COMPLETED",
+      req,
+    });
     return res.status(200).json({
       message:
         "Password reset successful. Please log in again with your new password.",
@@ -559,6 +630,11 @@ export const logoutAll = async (req, res) => {
     await revokeAllUserSessions(req.user.id);
     res.clearCookie("refreshToken", getRefreshCookieOptions());
 
+    await logAuditEvent({
+      userId: req.user.id,
+      event: "LOGOUT_ALL",
+      req,
+    });
     return res.status(200).json({
       message: "Logged out from all devices successfully",
     });

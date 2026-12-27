@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
+import SecurityActivity from "../components/SecurityActivity";
 
 export default function Dashboard() {
   const { user, logoutAll } = useAuth();
@@ -95,6 +96,8 @@ export default function Dashboard() {
           Revoke All Devices
         </button>
       </div>
+
+      <SecurityActivity />
     </div>
   );
 }

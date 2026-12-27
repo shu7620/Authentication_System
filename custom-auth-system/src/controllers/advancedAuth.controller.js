@@ -11,6 +11,8 @@ import {
   hashToken,
   getRefreshCookieOptions,
 } from "../utils/tokens.js";
+import { logAuditEvent } from "../utils/auditLogger.js";
+import { AuditLog } from "../models/AuditLog.js";
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
 const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
@@ -111,6 +113,12 @@ export const enable2FA = async (req, res) => {
     user.twoFactorRecoveryCodes = hashedCodes;
     await user.save();
 
+    await logAuditEvent({
+      userId: user._id,
+      event: "2FA_ENABLED",
+      req,
+    });
+
     return res.status(200).json({
       message: "2FA enabled successfully. Save these recovery codes safely.",
       recoveryCodes: rawCodes,
@@ -139,6 +147,7 @@ export const verify2FALogin = async (req, res) => {
 
     const userId = await redisClient.get(`2fa_challenge:${challengeToken}`);
     if (!userId) {
+      await logAuditEvent({ userId: user._id, event: "2FA_LOGIN_FAILED", req });
       return res
         .status(401)
         .json({ error: "2FA challenge expired or invalid" });
@@ -148,15 +157,16 @@ export const verify2FALogin = async (req, res) => {
       "+twoFactorSecret +twoFactorRecoveryCodes",
     );
     if (!user || !user.twoFactorEnabled) {
+      await logAuditEvent({ userId: user._id, event: "2FA_LOGIN_FAILED", req });
       return res.status(401).json({ error: "Invalid session" });
     }
     let verified = false;
 
     if (code) {
       verified = verifySync({
-        token:String(code).trim(),
-        secret:user.twoFactorSecret
-      }).valid
+        token: String(code).trim(),
+        secret: user.twoFactorSecret,
+      }).valid;
     } else if (recoveryCode) {
       const hashedInput = hashToken(String(recoveryCode).trim().toLowerCase());
       const index = user.twoFactorRecoveryCodes.indexOf(hashedInput);
@@ -169,6 +179,7 @@ export const verify2FALogin = async (req, res) => {
     }
 
     if (!verified) {
+      await logAuditEvent({ userId: user._id, event: "2FA_LOGIN_FAILED", req });
       return res.status(401).json({ error: "Invalid 2FA or recovery code" });
     }
     //* Consume the challenge token so it cannot be replayed
@@ -199,6 +210,11 @@ export const verify2FALogin = async (req, res) => {
 
     res.cookie("refreshToken", rawRefreshToken, getRefreshCookieOptions());
 
+    await logAuditEvent({
+      userId: user._id,
+      event: recoveryCode ? "RECOVERY_CODE_USED" : "2FA_LOGIN_SUCCESS",
+      req,
+    });
     return res.status(200).json({
       accessToken,
       user: {
@@ -268,9 +284,39 @@ export const revokeSession = async (req, res) => {
     const redisKeys = tokens.map((t) => `rt:${t.tokenHash}`);
     await redisClient.del(...redisKeys);
 
+    await logAuditEvent({
+      userId: req.user.id,
+      event: "SESSION_REVOKED",
+      req,
+      metadata: { familyId },
+    });
     return res.status(200).json({ message: "Session revoked successfully" });
   } catch (error) {
     console.error("Revoke session error:", error);
     return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+/**
+// * GET /api/auth/audit-logs
+// * Returns the authenticated user's most recent security activity (max 25).
+ */
+
+export const getMyAuditLogs = async (req, res) => {
+  try {
+    const logs = await AuditLog.find({
+      userId: req.user.id,
+    })
+      .select("event ipAddress userAgent metadata createdAt -_id")
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean();
+
+    return res.status(200).json({ logs });
+  } catch (error) {
+    console.error("Get audit logs error: ", error);
+    return res.status(500).json({
+      error: "Internal Server error",
+    });
   }
 };

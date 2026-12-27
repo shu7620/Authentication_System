@@ -24,6 +24,7 @@ import {
   verify2FALogin,
   getActivesessions,
   revokeSession,
+  getMyAuditLogs,
 } from "../controllers/advancedAuth.controller.js";
 import { requireRole } from "../middleware/rbac.middleware.js";
 
@@ -66,5 +67,8 @@ router.get(
     res.status(200).json({ message: "Welcome, Admin!", userId: req.user.id });
   },
 );
+
+//* Protected route: user's own security timeline
+router.get("/audit-logs", requireAuth, getMyAuditLogs);
 
 export default router;
