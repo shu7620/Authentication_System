@@ -17,7 +17,7 @@ export const signAccessToken = (user) => {
     {
       sub: user._id.toString(), //* Standard JWT claim for Subject (User ID)
       role: user.role,
-      tv: user.tokenVersion??0, //* Token Version: lets us invalidate all old JWTs on logout-all/password reset
+      tv: user.tokenVersion ?? 0, //* Token Version: lets us invalidate all old JWTs on logout-all/password reset
     },
     ACCESS_SECRET,
     {
@@ -69,7 +69,7 @@ export const getRefreshCookieOptions = () => {
   return {
     httpOnly: true, //* Blocks JavaScript (document.cookie) from reading it -> stops XSS theft
     secure: isProd, //* Only send over HTTPS in production (false on http://localhost)
-    sameSite: "lax", //* Protects against most CSRF attacks while allowing top-level navigation
+    sameSite: isProd ? "none" : "lax", //* Protects against most CSRF attacks while allowing top-level navigation
     path: "/api/auth", //* Restricts browser from sending this cookie to non-auth routes
     maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
   };

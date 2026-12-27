@@ -1,0 +1,44 @@
+// src/app.js
+import "dotenv/config";
+import express from "express";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import cors from "cors";
+import { redisClient } from "./config/redis.js";
+import authRoutes from "./routes/auth.routes.js";
+
+const app = express();
+
+app.set("trust proxy", 1);
+app.use(helmet());
+
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+  .split(",")
+  .map((o) => o.trim());
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: "10kb" }));
+app.use(cookieParser());
+
+app.use("/api/auth", authRoutes);
+
+app.get("/health", async (req, res) => {
+  const redisPing = await redisClient.ping().catch(() => "FAILED");
+  res.status(200).json({
+    status: "ok",
+    redis: redisPing === "PONG" ? "connected" : "disconnected",
+  });
+});
+
+export default app;
