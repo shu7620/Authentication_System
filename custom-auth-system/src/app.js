@@ -6,6 +6,7 @@ import helmet from "helmet";
 import cors from "cors";
 import { redisClient } from "./config/redis.js";
 import authRoutes from "./routes/auth.routes.js";
+import adminRoutes from "./routes/admin.routes.js";
 
 const app = express();
 
@@ -25,13 +26,16 @@ app.use(
       return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
-  })
+  }),
 );
 
 app.use(express.json({ limit: "10kb" }));
 app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
+
+//* Admin security panel
+app.use("/api/admin", adminRoutes);
 
 app.get("/health", async (req, res) => {
   const redisPing = await redisClient.ping().catch(() => "FAILED");

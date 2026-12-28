@@ -10,6 +10,7 @@ import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import Security2FA from "./pages/Security2FA";
 import Sessions from "./pages/Sessions";
+import AdminPanel from "./pages/AdminPanel";
 
 export default function App() {
   return (
@@ -45,6 +46,15 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <Sessions />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute role="admin">
+                  <AdminPanel />
                 </ProtectedRoute>
               }
             />
