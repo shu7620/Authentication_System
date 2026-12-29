@@ -8,6 +8,7 @@ import { redisClient } from "./config/redis.js";
 import authRoutes from "./routes/auth.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import passkeyRoutes from "./routes/passkey.routes.js";
+import oauthRoutes from "./routes/oauth.routes.js";
 
 const app = express();
 
@@ -39,6 +40,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/admin", adminRoutes);
 
 app.use("/api/auth/passkey", passkeyRoutes);
+
+app.use("/api/auth/oauth", oauthRoutes);
 
 app.get("/health", async (req, res) => {
   const redisPing = await redisClient.ping().catch(() => "FAILED");

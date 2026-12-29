@@ -11,7 +11,7 @@ const UserSchema = new mongoose.Schema(
     },
     passwordHash: {
       type: String,
-      required: [true, "Password is required"],
+      required: false,
       select: false, //* select: false prevents accidentally leaking the password hash in queries
     },
     role: {
