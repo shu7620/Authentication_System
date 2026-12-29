@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
+import { startAuthentication } from "@simplewebauthn/browser";
 
 export default function Login() {
   const { loginSuccess } = useAuth();
@@ -53,6 +54,29 @@ export default function Login() {
     }
   };
 
+  const handlePasskeyLogin = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const { data } = await api.post("/passkey/login/options", { email });
+      const assertionResp = await startAuthentication({
+        optionsJSON: data.options,
+      });
+      const verifyRes = await api.post("/passkey/login/verify", {
+        response: assertionResp,
+        challengeKey: data.challengeKey,
+      });
+      await loginSuccess(verifyRes.data.accessToken, verifyRes.data.user);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(
+        err.response?.data?.error || err.message || "Passkey login failed",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-md mx-auto mt-16 p-8 bg-slate-900 border border-slate-800 rounded-2xl shadow-xl">
       <h1 className="text-2xl font-bold text-white">
@@ -85,7 +109,9 @@ export default function Login() {
             />
           </div>
           <div>
-            <label className="block text-sm text-slate-300 mb-1">Password</label>
+            <label className="block text-sm text-slate-300 mb-1">
+              Password
+            </label>
             <input
               type="password"
               required
@@ -95,7 +121,10 @@ export default function Login() {
             />
           </div>
           <div className="flex justify-end">
-            <Link to="/forgot-password" className="text-xs text-blue-400 hover:underline">
+            <Link
+              to="/forgot-password"
+              className="text-xs text-blue-400 hover:underline"
+            >
               Forgot password?
             </Link>
           </div>
@@ -104,6 +133,15 @@ export default function Login() {
             className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold cursor-pointer"
           >
             {loading ? "Signing in..." : "Sign In"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePasskeyLogin}
+            disabled={loading}
+            className="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-sm font-medium cursor-pointer"
+          >
+            Sign in with Passkey
           </button>
         </form>
       ) : (
@@ -131,7 +169,9 @@ export default function Login() {
             }}
             className="w-full text-xs text-blue-400 hover:underline cursor-pointer"
           >
-            {useRecovery ? "Use authenticator app instead" : "Use a recovery code instead"}
+            {useRecovery
+              ? "Use authenticator app instead"
+              : "Use a recovery code instead"}
           </button>
         </form>
       )}

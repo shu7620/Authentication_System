@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
+import PasskeyManager from "../components/PasskeyManager";
 import SecurityActivity from "../components/SecurityActivity";
 
 export default function Dashboard() {
@@ -27,7 +28,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto mt-10 px-4 space-y-6">
+    <div className="max-w-3xl mx-auto mt-10 px-4 space-y-6 pb-12">
       <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl">
         <h1 className="text-2xl font-bold text-white">Account Dashboard</h1>
         <div className="mt-4 grid sm:grid-cols-2 gap-4 text-sm">
@@ -57,6 +58,8 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+
+      <PasskeyManager />
 
       <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl flex flex-wrap gap-3 items-center justify-between">
         <div>
