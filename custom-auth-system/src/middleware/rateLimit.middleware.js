@@ -2,6 +2,20 @@ import {rateLimit} from "express-rate-limit";
 import RedisStore from "rate-limit-redis";
 import { redisClient } from "../config/redis.js";
 
+
+/**
+// * Safe dev/test bypass for rate limiters.
+// * Strictly ignored in production even if DISABLE_RATE_LIMIT is accidentally set.
+ */
+const shouldSkipRateLimit = () => {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.DISABLE_RATE_LIMIT === "true"
+  );
+};
+
+
+
 /**
 // * Helper to create a Redis-backed rate limiter so counts persist
 // * across restarts and work horizontally across multiple Node instances.
@@ -13,6 +27,7 @@ const createLimiter = ({ prefix, windowMs, max, message }) =>
     max,
     standardHeaders: false, //* Return RateLimit-* headers (RFC compliant)
     legacyHeaders: false, //* Disable deprecated X-RateLimit-* headers
+    skip:  shouldSkipRateLimit,
     store: new RedisStore({
       //* ioredis uses .call() to execute raw Redis commands
       sendCommand: (...args) => redisClient.call(...args),

@@ -307,110 +307,110 @@ export const login = async (req, res) => {
   }
 };
 
-export const refresh = async (req, res) => {
-  try {
-    const rawToken = req.cookies?.refreshToken;
-    // console.log("Raw Refresh Token:", rawToken);
-    if (!rawToken) {
-      return res.status(401).json({ error: "Refresh token missing" });
-    }
+// export const refresh = async (req, res) => {
+//   try {
+//     const rawToken = req.cookies?.refreshToken;
+//     // console.log("Raw Refresh Token:", rawToken);
+//     if (!rawToken) {
+//       return res.status(401).json({ error: "Refresh token missing" });
+//     }
 
-    const incomingHash = hashToken(rawToken);
+//     const incomingHash = hashToken(rawToken);
 
-    //* Look up the token in MongoDB
-    const storedToken = await RefreshToken.findOne({ tokenHash: incomingHash });
-    console.log("Stored Refresh Token:", storedToken);
-    if (!storedToken) {
-      res.clearCookie("refreshToken", getRefreshCookieOptions());
-      return res.status(401).json({ error: "Invalid refresh token" });
-    }
+//     //* Look up the token in MongoDB
+//     const storedToken = await RefreshToken.findOne({ tokenHash: incomingHash });
+//     console.log("Stored Refresh Token:", storedToken);
+//     if (!storedToken) {
+//       res.clearCookie("refreshToken", getRefreshCookieOptions());
+//       return res.status(401).json({ error: "Invalid refresh token" });
+//     }
 
-    // --- REUSE DETECTION ---
-    // If this token was ALREADY revoked, either an attacker stole an old token
-    // or the legitimate user replayed a compromised token.
-    // Nuke the entire token family immediately!
-    if (storedToken.isRevoked) {
-      const familyTokens = await RefreshToken.find({
-        familyId: storedToken.familyId,
-      }).select("tokenHash");
+//     // --- REUSE DETECTION ---
+//     // If this token was ALREADY revoked, either an attacker stole an old token
+//     // or the legitimate user replayed a compromised token.
+//     // Nuke the entire token family immediately!
+//     if (storedToken.isRevoked) {
+//       const familyTokens = await RefreshToken.find({
+//         familyId: storedToken.familyId,
+//       }).select("tokenHash");
 
-      await RefreshToken.updateMany(
-        { familyId: storedToken.familyId },
-        { isRevoked: true },
-      );
-      //* Remove all tokens in this family from Redis
-      const redisKeys = familyTokens.map((t) => `rt:${t.tokenHash}`);
-      if (redisKeys.length > 0) {
-        await redisClient.del(...redisKeys);
-      }
-      res.clearCookie("refreshToken", getRefreshCookieOptions());
-      //* Audit Logging
-      await logAuditEvent({
-        userId: storedToken.userId,
-        event: "REUSE_DETECTED",
-        req,
-        metadata: { familyId: storedToken.familyId },
-      });
-      return res
-        .status(401)
-        .json({ error: "Session compromised. Please log in again." });
-    }
+//       await RefreshToken.updateMany(
+//         { familyId: storedToken.familyId },
+//         { isRevoked: true },
+//       );
+//       //* Remove all tokens in this family from Redis
+//       const redisKeys = familyTokens.map((t) => `rt:${t.tokenHash}`);
+//       if (redisKeys.length > 0) {
+//         await redisClient.del(...redisKeys);
+//       }
+//       res.clearCookie("refreshToken", getRefreshCookieOptions());
+//       //* Audit Logging
+//       await logAuditEvent({
+//         userId: storedToken.userId,
+//         event: "REUSE_DETECTED",
+//         req,
+//         metadata: { familyId: storedToken.familyId },
+//       });
+//       return res
+//         .status(401)
+//         .json({ error: "Session compromised. Please log in again." });
+//     }
 
-    //* Check expiration
-    if (storedToken.expiresAt < new Date()) {
-      await redisClient.del(`rt:${incomingHash}`);
-      res.clearCookie("refreshToken", getRefreshCookieOptions());
-      return res.status(401).json({ error: "Refresh Token expired" });
-    }
+//     //* Check expiration
+//     if (storedToken.expiresAt < new Date()) {
+//       await redisClient.del(`rt:${incomingHash}`);
+//       res.clearCookie("refreshToken", getRefreshCookieOptions());
+//       return res.status(401).json({ error: "Refresh Token expired" });
+//     }
 
-    const user = await User.findOne({
-      _id: storedToken.userId,
-      isDeleted: false,
-    });
-    if (!user) {
-      return res.status(401).json({ error: "User no longer exists" });
-    }
+//     const user = await User.findOne({
+//       _id: storedToken.userId,
+//       isDeleted: false,
+//     });
+//     if (!user) {
+//       return res.status(401).json({ error: "User no longer exists" });
+//     }
 
-    //* Rotate Token
-    //* 1. Mark old token as revoked (keep it in MongoDB for reuse detection)
-    storedToken.isRevoked = true;
-    await storedToken.save();
-    await redisClient.del(`rt:{incomingHash}`);
+//     //* Rotate Token
+//     //* 1. Mark old token as revoked (keep it in MongoDB for reuse detection)
+//     storedToken.isRevoked = true;
+//     await storedToken.save();
+//     await redisClient.del(`rt:{incomingHash}`);
 
-    //* 2. Issue new Refresh Token in the same familyId
-    const newRefreshToken = generateRefreshToken();
-    const newTokenHash = hashToken(newRefreshToken);
-    const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
+//     //* 2. Issue new Refresh Token in the same familyId
+//     const newRefreshToken = generateRefreshToken();
+//     const newTokenHash = hashToken(newRefreshToken);
+//     const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
 
-    await RefreshToken.create({
-      userId: user._id,
-      tokenHash: newTokenHash,
-      familyId: storedToken.familyId,
-      userAgent: req.headers["user-agent"] || "unknown",
-      ipAddress: req.ip || "unknown",
-      expiresAt,
-    });
+//     await RefreshToken.create({
+//       userId: user._id,
+//       tokenHash: newTokenHash,
+//       familyId: storedToken.familyId,
+//       userAgent: req.headers["user-agent"] || "unknown",
+//       ipAddress: req.ip || "unknown",
+//       expiresAt,
+//     });
 
-    await redisClient.set(
-      `rt:${newTokenHash}`,
-      JSON.stringify({
-        userId: user._id.toString(),
-        familyId: storedToken.familyId,
-      }),
-      "EX",
-      REFRESH_TTL_SECONDS,
-    );
+//     await redisClient.set(
+//       `rt:${newTokenHash}`,
+//       JSON.stringify({
+//         userId: user._id.toString(),
+//         familyId: storedToken.familyId,
+//       }),
+//       "EX",
+//       REFRESH_TTL_SECONDS,
+//     );
 
-    //* 3. Issue a fresh Access Token
-    const newAccessToken = signAccessToken(user);
+//     //* 3. Issue a fresh Access Token
+//     const newAccessToken = signAccessToken(user);
 
-    res.cookie("refreshToken", newRefreshToken, getRefreshCookieOptions());
-    return res.status(200).json({ accessToken: newAccessToken });
-  } catch (error) {
-    console.error("Refresh error:", error);
-    return res.status(500).json({ error: "Internal server error" });
-  }
-};
+//     res.cookie("refreshToken", newRefreshToken, getRefreshCookieOptions());
+//     return res.status(200).json({ accessToken: newAccessToken });
+//   } catch (error) {
+//     console.error("Refresh error:", error);
+//     return res.status(500).json({ error: "Internal server error" });
+//   }
+// };
 
 export const logout = async (req, res) => {
   try {
@@ -640,6 +640,134 @@ export const logoutAll = async (req, res) => {
     });
   } catch (error) {
     console.error("Logout all error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+/**
+// * POST /api/auth/refresh
+// * Rotates the opaque Refresh Token with:
+// *   1. A 10-second Redis grace window for concurrent browser tabs
+// *   2. Strict reuse detection after the grace window (nukes the entire familyId)
+ */
+
+export const refresh = async (req, res) => {
+  try {
+    const rawRefreshToken = req.cookies?.refreshToken;
+    if (!rawRefreshToken) {
+      return res.status(401).json({ error: "Refresh Token missing" });
+    }
+
+    const tokenHash = hashToken(rawRefreshToken);
+
+    //* 1. check 10-second Redis grace window first (handles concurrent tabs/reqs)
+    const gracePayloadRaw = await redisClient.get(`rt:grace:${tokenHash}`);
+    if (gracePayloadRaw) {
+      const grace = JSON.parse(gracePayloadRaw);
+      res.cookie(
+        "refreshToken",
+        grace.rawRefreshToken,
+        getRefreshCookieOptions(),
+      );
+      return res.status(200).json({ accessToken: grace.accessToken });
+    }
+
+    //* 2.Normal DB lookup
+    const storedToken = await RefreshToken.findOne({ tokenHash });
+    if (!storedToken) {
+      res.clearCookie("refreshToken", getRefreshCookieOptions());
+      return res.status(401).json({ error: "Invalid refresh token" });
+    }
+
+    //* 3. Reuse detection (outside the grace window-> real replay attack)
+    if (storedToken.isRevoked) {
+      const familyTokens = await RefreshToken.find({
+        familyId: storedToken.familyId,
+      }).select("tokenHash");
+
+      await RefreshToken.updateMany(
+        { familyId: storedToken.familyId },
+        { isRevoked: true },
+      );
+
+      if (familyTokens.length > 0) {
+        const redisKeys = familyTokens.map((t) => `rt:${t.tokenHash}`);
+        await redisClient.del(...redisKeys);
+      }
+
+      await logAuditEvent({
+        userId: storedToken.userId,
+        event: "REUSE_DETECTED",
+        req,
+        metadata: { familyId: storedToken.familyId },
+      });
+
+      res.clearCookie("refreshToken", getRefreshCookieOptions());
+      return res.status(401).json({
+        error: "Session compromised. Please log in again",
+      });
+    }
+
+    //* 4. Expiratin check
+    if (storedToken.expiresAt < new Date()) {
+      res.clearCookie("refreshToken", getRefreshCookieOptions());
+      return res.status(401).json({ error: "Refresh Token expired" });
+    }
+
+    const user = await User.findOne({
+      _id: storedToken.userId,
+      isDeleted: false,
+    });
+
+    if (!user) {
+      res.clearCookie("refreshToken", getRefreshCookieOptions());
+      return res.status(401).json({ error: "User not found" });
+    }
+
+    //* 5. Rotate token atomically (mark old revoked, delete old Redis key)
+    storedToken.isRevoked = true;
+    await storedToken.save();
+    await redisClient.del(`rt:${tokenHash}`);
+
+    const newRawRefreshToken = generateRefreshToken();
+    const newTokenHash = hashToken(newRawRefreshToken);
+    const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
+
+    await RefreshToken.create({
+      userId: user._id,
+      tokenHash: newTokenHash,
+      familyId: storedToken.familyId,
+      userAgent: req.headers["user-agent"] || "unknown",
+      ipAddress: req.ip || "unknown",
+      expiresAt,
+    });
+
+    await redisClient.set(
+      `rt:${newTokenHash}`,
+      JSON.stringify({
+        userId: user._id.toString(),
+        familyId: storedToken.familyId,
+      }),
+      "EX",
+      REFRESH_TTL_SECONDS,
+    );
+
+    const newAccessToken = signAccessToken(user);
+
+    //* 6.store replacement in a 10-sec grace cache for concurrent tabs
+    await redisClient.set(
+      `rt:grace:${tokenHash}`,
+      JSON.stringify({
+        accessToken: newAccessToken,
+        rawRefreshToken: newRawRefreshToken,
+      }),
+      "EX",
+      10,
+    );
+    res.cookie("refreshToken", newRawRefreshToken, getRefreshCookieOptions());
+    return res.status(200).json({ accessToken: newAccessToken });
+  } catch (error) {
+    console.error("Refresh token error:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
 };
