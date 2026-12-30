@@ -1,1 +1,2 @@
-[![Architecture diagram of shu7620/authentication_system](https://gitdiagram.com/shu7620/authentication_system/diagram.png)](https://gitdiagram.com/shu7620/authentication_system?utm_source=readme&utm_medium=picture)
+[![Architecture diagram of shu7620/authentication_system](https://gitdiagram.com/shu7620/authentication_system/diagram.png)](https://gitdiagram.com/shu7620/authentication_system?utm_source=readme&utm_medium=pick6 run -e BASE_URL=http://localhost:5000 -e ACCESS_TOKEN="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YjMyNDQ4ZWZmODM1MjdjZTAxZmY1OTQiLCJyb2xlIjoidXNlciIsInR2IjoxLCJpYXQiOjE3OTg2NDA3OTAsImV4cCI6MTc5ODY0MTY5MH0.HpplQSz4RsBjv2zOPIXynFu4MGDmyxSxVqjotX5X2bA" tests/load_test_me.jsture)
+

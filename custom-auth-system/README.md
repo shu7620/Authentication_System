@@ -60,3 +60,7 @@ Resume Bullet Example (Once Done)
 Engineered a production-grade custom authentication engine (Node.js, Express, MongoDB, Redis) featuring Argon2id hashing, familyId-based rotating refresh tokens with replay-attack reuse detection, Redis-cached tokenVersion instant revocation, TOTP 2FA with single-use recovery codes, and automated security integration tests.
 
 If you want to tackle the single highest-ROI upgrade next, would you rather build the Security Audit Log + Dashboard view, automated Jest/Supertest security tests, or OAuth 2.0 (Google/GitHub) account linking?>
+
+
+//* Load Testing command=>
+docker run --rm -i -v "${PWD}:/scripts" -e BASE_URL=http://host.docker.internal:5000 -e ACCESS_TOKEN=<your_access_token_without_quotes> grafana/k6 run /scripts/tests/load_test_me.js
