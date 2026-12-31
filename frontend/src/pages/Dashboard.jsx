@@ -4,6 +4,7 @@ import { api } from "../api/axiosClient";
 import { useAuth } from "../context/AuthContext";
 import PasskeyManager from "../components/PasskeyManager";
 import SecurityActivity from "../components/SecurityActivity";
+import ReplayAttackDemo from "../components/ReplayAttackDemo";
 
 export default function Dashboard() {
   const { user, logoutAll } = useAuth();
@@ -38,7 +39,9 @@ export default function Dashboard() {
           </div>
           <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
             <span className="text-slate-400">Role (RBAC)</span>
-            <p className="text-blue-400 font-semibold uppercase mt-1">{user.role}</p>
+            <p className="text-blue-400 font-semibold uppercase mt-1">
+              {user.role}
+            </p>
           </div>
           <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
             <span className="text-slate-400">Email Verified</span>
@@ -89,7 +92,8 @@ export default function Dashboard() {
         <div>
           <h2 className="font-semibold text-red-400">Logout Everywhere</h2>
           <p className="text-xs text-slate-400">
-            Increments <code>tokenVersion</code> in MongoDB/Redis & revokes all refresh families.
+            Increments <code>tokenVersion</code> in MongoDB/Redis & revokes all
+            refresh families.
           </p>
         </div>
         <button
@@ -99,7 +103,7 @@ export default function Dashboard() {
           Revoke All Devices
         </button>
       </div>
-
+      <ReplayAttackDemo />
       <SecurityActivity />
     </div>
   );
