@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths-ignore:
+      - "custom-auth-system/frontend/**"
       - "frontend/**"
       - "README.md"
       - "**/*.md"
@@ -12,6 +13,10 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: custom-auth-system
 
     steps:
       - name: Checkout repository
@@ -22,6 +27,7 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
+          cache-dependency-path: custom-auth-system/package-lock.json
 
       - name: Install production dependencies (Linux binaries for argon2)
         run: npm ci --omit=dev
