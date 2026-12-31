@@ -13,9 +13,7 @@ import {
 } from "../utils/tokens.js";
 import { logAuditEvent } from "../utils/auditLogger.js";
 import { AuditLog } from "../models/AuditLog.js";
-
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
-const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
+import { getAuthConfig } from "../core/config.js";
 
 /**
 // * Generates 8 single-use human-readable recovery codes (e.g., "a1b2-c3d4").
@@ -190,6 +188,8 @@ export const verify2FALogin = async (req, res) => {
     const rawRefreshToken = generateRefreshToken();
     const tokenHash = hashToken(rawRefreshToken);
     const familyId = generateFamilyId();
+    const { refreshTokenTtlDays } = getAuthConfig();
+    const REFRESH_TTL_SECONDS = Number(refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
 
     await RefreshToken.create({

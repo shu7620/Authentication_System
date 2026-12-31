@@ -1,17 +1,40 @@
 {
-  "name": "custom-auth-system",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "@shu7620/auth-engine",
+  "version": "1.0.1",
+  "description": "Reusable Express, MongoDB & Redis authentication engine with Argon2id, JWT rotation, 2FA, Passkeys, and OAuth 2.0 PKCE.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "nodemon src/server.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
+  "keywords": [
+    "auth",
+    "express",
+    "jwt",
+    "refresh-token",
+    "mongodb",
+    "redis",
+    "2fa",
+    "passkeys",
+    "oauth2",
+    "pkce"
+  ],
+  "peerDependencies": {
+    "express": ">=4.18.0",
+    "mongoose": ">=8.0.0"
+  },
+  "license": "MIT",
+  "author": "Shubham Mandal",
   "dependencies": {
     "@simplewebauthn/server": "^14.2.1",
     "argon2": "^0.45.3",

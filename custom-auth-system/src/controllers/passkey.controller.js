@@ -16,14 +16,7 @@ import {
   hashToken,
   getRefreshCookieOptions,
 } from "../utils/tokens.js";
-import { error } from "console";
-
-const RP_NAME = process.env.WEBAUTHN_RP_NAME || "AuthEngine";
-const RP_ID = process.env.WEBAUTHN_RP_ID || "localhost";
-const EXPECTED_ORIGIN = process.env.WEBAUTHN_ORIGIN || "http://localhost:5173";
-
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
-const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
+import { getAuthConfig } from "../core/config.js";
 
 // ==========================================
 //* 1. Register a New Passkey (Logged-In User)
@@ -35,6 +28,10 @@ const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
  */
 export const getRegistrationOptions = async (req, res) => {
   try {
+    const { webauthn } = getAuthConfig();
+    const RP_NAME =
+      webauthn?.rpName || process.env.WEBAUTHN_RP_NAME || "AuthEngine";
+    const RP_ID = webauthn?.rpId || process.env.WEBAUTHN_RP_ID || "localhost";
     const user = await User.findById(req.user.id).select("email");
     if (!user) return res.status(404).json({ error: "User not found" });
 
@@ -77,6 +74,12 @@ export const getRegistrationOptions = async (req, res) => {
 
 export const verifyRegistration = async (req, res) => {
   try {
+    const { webauthn } = getAuthConfig();
+    const RP_ID = webauthn?.rpId || process.env.WEBAUTHN_RP_ID || "localhost";
+    const EXPECTED_ORIGIN =
+      webauthn?.origin ||
+      process.env.WEBAUTHN_ORIGIN ||
+      "http://localhost:5173";
     const { response, deviceName } = req.body;
     const expectedChallenge = await redisClient.get(
       `webauthn:reg:${req.user.id}`,
@@ -140,6 +143,8 @@ export const verifyRegistration = async (req, res) => {
 
 export const getLoginOptions = async (req, res) => {
   try {
+    const { webauthn } = getAuthConfig();
+    const RP_ID = webauthn?.rpId || process.env.WEBAUTHN_RP_ID || "localhost";
     const email = req.body?.email?.trim().toLowerCase();
     let allowCredentials = [];
 
@@ -184,6 +189,13 @@ export const getLoginOptions = async (req, res) => {
  */
 export const verifyLogin = async (req, res) => {
   try {
+    const { webauthn, refreshTokenTtlDays } = getAuthConfig();
+    const RP_ID = webauthn?.rpId || process.env.WEBAUTHN_RP_ID || "localhost";
+    const EXPECTED_ORIGIN =
+      webauthn?.origin ||
+      process.env.WEBAUTHN_ORIGIN ||
+      "http://localhost:5173";
+    const REFRESH_TTL_SECONDS = Number(refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const { response, challengeKey } = req.body;
     if (!response?.id || !challengeKey) {
       return res.status(400).json({

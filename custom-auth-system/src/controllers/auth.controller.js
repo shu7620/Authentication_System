@@ -29,10 +29,7 @@ import {
   passwordResetEmailTemplate,
 } from "../utils/emailTemplates.js";
 import { logAuditEvent } from "../utils/auditLogger.js";
-
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
-const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+import { getAuthConfig } from "../core/config.js";
 
 /**
 // * Helper: Revokes EVERY active session for a user across all devices.
@@ -143,6 +140,7 @@ export const register = async (req, res) => {
       "EMAIL_VERIFICATION",
       60 * 24, //* 24 hrs
     );
+    const { clientUrl: CLIENT_URL } = getAuthConfig();
     const verifyUrl = `${CLIENT_URL}/verify-email?token=${rawVerifyToken}`;
     const emailContent = verificationEmailTemplate(verifyUrl);
 
@@ -269,6 +267,8 @@ export const login = async (req, res) => {
     const rawrefreshToken = generateRefreshToken();
     const tokenHash = hashToken(rawrefreshToken);
     const familyId = generateFamilyId();
+    const REFRESH_TTL_SECONDS =
+      Number(getAuthConfig().refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
 
     //* 1. Persist refresh token hash in MongoDB (for audit & reuse detection)
@@ -514,6 +514,7 @@ export const resendVerification = async (req, res) => {
         "EMAIL_VERIFICATION",
         60 * 24, //24 hrs
       );
+      const { clientUrl: CLIENT_URL } = getAuthConfig();
 
       await sendEmail({
         to: email,
@@ -549,6 +550,7 @@ export const forgotPassword = async (req, res) => {
         "PASSWORD_RESET",
         15,
       );
+      const { clientUrl: CLIENT_URL } = getAuthConfig();
 
       const resetUrl = `${CLIENT_URL}/reset-password?token=${rawToken}`;
       const emailContent = passwordResetEmailTemplate(resetUrl);
@@ -731,6 +733,8 @@ export const refresh = async (req, res) => {
 
     const newRawRefreshToken = generateRefreshToken();
     const newTokenHash = hashToken(newRawRefreshToken);
+    const REFRESH_TTL_SECONDS =
+      Number(getAuthConfig().refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const expiresAt = new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
 
     await RefreshToken.create({

@@ -1,9 +1,4 @@
-import dotenv from "dotenv";
-dotenv.config();
-
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173")
-  .split(",")
-  .map((o) => o.trim());
+import { getAuthConfig } from "../core/config.js";
 
 /**
 // * Validates the Origin header on cookie-authenticated state-changing routes.
@@ -12,6 +7,14 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173")
  */
 
 export const verifyOrigin = (req, res, next) => {
+  const { clientUrl } = getAuthConfig();
+  const allowedOrigins = (
+    process.env.ALLOWED_ORIGINS ||
+    clientUrl ||
+    "http://localhost:5173"
+  )
+    .split(",")
+    .map((o) => o.trim());
   const origin = req.headers.origin;
 
   if (origin && !allowedOrigins.includes(origin)) {

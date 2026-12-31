@@ -6,9 +6,9 @@ import {
   generateRefreshToken,
   hashToken,
 } from "../utils/tokens.js";
+import { getAuthConfig } from "../core/config.js";
 
-const REFRESH_TTL_SECONDS =
-  Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7) * 24 * 60 * 60;
+
 
 /**
 // * POST /api/auth/demo/simulate-replay
@@ -18,6 +18,7 @@ const REFRESH_TTL_SECONDS =
 
 export const simulateReplayAttack = async (req, res) => {
   try {
+    const REFRESH_TTL_SECONDS = Number(getAuthConfig().refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const userId = req.user.id;
 
     //* 1. Create an isolated demo token family (RT1)

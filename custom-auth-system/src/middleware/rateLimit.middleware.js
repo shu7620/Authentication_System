@@ -1,17 +1,15 @@
 import {rateLimit} from "express-rate-limit";
 import RedisStore from "rate-limit-redis";
 import { redisClient } from "../config/redis.js";
-
+import { getAuthConfig } from "../core/config.js";
 
 /**
 // * Safe dev/test bypass for rate limiters.
 // * Strictly ignored in production even if DISABLE_RATE_LIMIT is accidentally set.
  */
 const shouldSkipRateLimit = () => {
-  return (
-    process.env.NODE_ENV !== "production" &&
-    process.env.DISABLE_RATE_LIMIT === "true"
-  );
+  const { isProd } = getAuthConfig();
+  return !isProd && process.env.DISABLE_RATE_LIMIT === "true";
 };
 
 

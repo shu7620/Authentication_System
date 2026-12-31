@@ -10,26 +10,28 @@ import {
   hashToken,
   getRefreshCookieOptions,
 } from "../utils/tokens.js";
-
-const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:5000";
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
-const REFRESH_TTL_SECONDS = REFRESH_TTL_DAYS * 24 * 60 * 60;
+import { getAuthConfig } from "../core/config.js";
 
 const PROVIDERS = {
   google: {
     authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     scope: "openid email profile",
-    getClientId: () => process.env.GOOGLE_CLIENT_ID,
-    getClientSecret: () => process.env.GOOGLE_CLIENT_SECRET,
+    getClientId: () =>
+      getAuthConfig().oauth?.google?.clientId || process.env.GOOGLE_CLIENT_ID,
+    getClientSecret: () =>
+      getAuthConfig().oauth?.google?.clientSecret ||
+      process.env.GOOGLE_CLIENT_SECRET,
   },
   github: {
     authUrl: "https://github.com/login/oauth/authorize",
     tokenUrl: "https://github.com/login/oauth/access_token",
     scope: "read:user user:email",
-    getClientId: () => process.env.GITHUB_CLIENT_ID,
-    getClientSecret: () => process.env.GITHUB_CLIENT_SECRET,
+    getClientId: () =>
+      getAuthConfig().oauth?.github?.clientId || process.env.GITHUB_CLIENT_ID,
+    getClientSecret: () =>
+      getAuthConfig().oauth?.github?.clientSecret ||
+      process.env.GITHUB_CLIENT_SECRET,
   },
 };
 
@@ -95,6 +97,7 @@ const fetchProviderProfile = async (provider, accessToken) => {
 
 export const startOAuth = async (req, res) => {
   try {
+    const { backendUrl: BACKEND_URL, clientUrl: CLIENT_URL } = getAuthConfig();
     const provider = req.params.provider?.toLowerCase();
     const config = PROVIDERS[provider];
 
@@ -141,6 +144,8 @@ export const startOAuth = async (req, res) => {
 
 export const oauthCallback = async (req, res) => {
   try {
+    const { clientUrl: CLIENT_URL, refreshTokenTtlDays } = getAuthConfig();
+    const REFRESH_TTL_SECONDS = Number(refreshTokenTtlDays || 7) * 24 * 60 * 60;
     const provider = req.params.provider?.toLowerCase();
     const { code, state } = req.query;
     const config = PROVIDERS[provider];

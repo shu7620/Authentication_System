@@ -1,27 +1,22 @@
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import dotenv from "dotenv";
-
-dotenv.config();
-
-const ACCESS_SECRET = process.env.JWT_ACCESS_SECRET;
-const ACCESS_TTL = process.env.ACCESS_TOKEN_TTL || "15m";
-const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7);
+import { getAuthConfig } from "../core/config.js";
 
 /*
  * Generates a short-lived signed JWT Access Token.
  * Keep the payload minimal (NEVER include passwords, emails, or sensitive data).
  */
 export const signAccessToken = (user) => {
+  const { jwtSecret, accessTokenTtl } = getAuthConfig();
   return jwt.sign(
     {
-      sub: user._id.toString(), //* Standard JWT claim for Subject (User ID)
+      sub: user._id.toString(),
       role: user.role,
-      tv: user.tokenVersion ?? 0, //* Token Version: lets us invalidate all old JWTs on logout-all/password reset
+      tv: user.tokenVersion ?? 0,
     },
-    ACCESS_SECRET,
+    jwtSecret || process.env.JWT_ACCESS_SECRET,
     {
-      expiresIn: ACCESS_TTL,
+      expiresIn: accessTokenTtl || process.env.ACCESS_TOKEN_TTL || "15m",
       algorithm: "HS256",
     },
   );
@@ -32,8 +27,9 @@ export const signAccessToken = (user) => {
  * Throws if expired, tampered with, or signed with a different algorithm.
  */
 export const verifyAccessToken = (token) => {
-  return jwt.verify(token, ACCESS_SECRET, {
-    algorithms: ["HS256"], //* Explicitly pin algorithm to prevent "none" algorithm attacks
+  const { jwtSecret } = getAuthConfig();
+  return jwt.verify(token, jwtSecret || process.env.JWT_ACCESS_SECRET, {
+    algorithms: ["HS256"],
   });
 };
 
@@ -65,12 +61,15 @@ export const hashToken = (rawToken) => {
  */
 
 export const getRefreshCookieOptions = () => {
-  const isProd = process.env.NODE_ENV === "production";
+  const { isProd, refreshTokenTtlDays } = getAuthConfig();
+  const days = Number(
+    refreshTokenTtlDays || process.env.REFRESH_TOKEN_TTL_DAYS || 7,
+  );
   return {
-    httpOnly: true, //* Blocks JavaScript (document.cookie) from reading it -> stops XSS theft
-    secure: isProd, //* Only send over HTTPS in production (false on http://localhost)
-    sameSite: isProd ? "none" : "lax", //* Protects against most CSRF attacks while allowing top-level navigation
-    path: "/api/auth", //* Restricts browser from sending this cookie to non-auth routes
-    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000,
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? "none" : "lax",
+    path: "/api/auth",
+    maxAge: days * 24 * 60 * 60 * 1000,
   };
 };
