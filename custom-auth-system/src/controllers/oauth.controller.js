@@ -180,6 +180,11 @@ export const oauthCallback = async (req, res) => {
 
     const tokenData = await tokenRes.json();
     if (!tokenRes.ok || !tokenData.access_token) {
+      console.error("Google token exchange failed:", {
+        status: tokenRes.status,
+        error: tokenData,
+        redirectUri, // confirm no double slash or mismatch
+      });
       return res.redirect(
         `${CLIENT_URL}/login?error=oauth_token_exchange_failed`,
       );
