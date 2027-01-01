@@ -1,66 +1,126 @@
+# @shu7620/create-auth
 
-<TODO: Phase 1: Core Architecture & Data Modeling	Database & User Schema	Designing users, sessions, and verification_tokens tables; enforcing unique normalized emails; soft-deletes & audit timestamps.
+Scaffold a production-grade **Node.js, Express, MongoDB, and Redis** authentication system directly into your project with a single command.
 
-<TODO: Phase 2: Secure Registration & Password Storage	Cryptography	Hashing with Argon2id (OWASP's #1 choice for memory-hard GPU/ASIC resistance, avoiding bcrypt's 72-byte truncation limit); input validation (length/passphrases over arbitrary character rules); preventing user enumeration.
+Unlike black-box auth libraries hidden inside `node_modules`, this CLI copies the complete, modular source code into your repository—giving you **100% ownership** to customize schemas, routes, email templates, and security policies.
 
-<TODO: Phase 3: Login & Session Management	Stateful vs. Stateless	Verifying hashes in constant time; generating CSPRNG session IDs (at least 64 bits of entropy) or short-lived Access JWTs + rotating Refresh Tokens stored in DB/Redis; setting HttpOnly, Secure, SameSite=Lax/Strict cookies.
+---
 
-<TODO: Phase 4: Account Lifecycle & Recovery	Token Workflows	Email verification links; secure "Forgot Password" flow (single-use, hashed, time-limited tokens that invalidate all active sessions on reset); logout (single device vs. logout everywhere).
+## Quick Start
 
-<TODO: Phase 5: Attack Surface Hardening	Security Engineering	Rate limiting / exponential backoff on login; CSRF protection; session fixation protection (rotating session ID on privilege elevation/login); auditing failed attempts & suspicious IP changes.
+```bash
+npx @shu7620/create-auth my-auth-app
+cd my-auth-app
+cp .env.example .env   # Fill in your MongoDB, Redis, and JWT secrets
+npm run dev
+```
 
-<TODO: Phase 6: Advanced Auth (Bonus/Production)	Modern Standards	TOTP-based 2FA (Authenticator apps + single-use hashed recovery codes); Role-Based Access Control (RBAC) middleware; OAuth 2.0 / OIDC "Sign in with Google" basics. 
+*(If you omit the folder name, it defaults to `./auth-service`.)*
 
+---
 
+## What Gets Scaffolded
 
---------------------------------------------------------------------------------------------------------
+```text
+my-auth-app/
+├── src/
+│   ├── config/          # MongoDB (Mongoose) & Redis (ioredis) connections
+│   ├── controllers/     # Auth, Admin, OAuth 2.0, Passkeys, 2FA, Demo replay
+│   ├── middleware/      # JWT auth, RBAC, CSRF Origin check, Redis rate limiters
+│   ├── models/          # User, RefreshToken, VerificationToken, OAuthAccount, Passkey, AuditLog
+│   ├── routes/          # Modular Express route definitions
+│   ├── utils/           # Argon2id hashing, JWT/tokens, PKCE, email, audit logger
+│   ├── validators/      # Zod request validation schemas
+│   ├── app.js           # Configured Express app with Helmet, CORS, and /health
+│   └── server.js        # Entry point (connects DB & starts server)
+├── .env.example         # Template for required & optional environment variables
+└── package.json         # ESM project config with start & dev scripts
+```
 
-<TODO: You already have a top-tier backend security foundation—Argon2id hashing, familyId-based rotating refresh tokens with reuse detection, Redis-cached tokenVersion instant revocation, TOTP 2FA with recovery codes, Brevo email verification/resets, active session tracking, and remote session revocation.
+---
 
-To turn this from a "really good auth project" into a stand-out resume project that actually catches a hiring manager's eye during interviews, focus on high-signal features and engineering proof rather than just adding more CRUD pages:
+## Features Included
 
-1. Security & Architecture Upgrades (High Interview Value)
-Passkeys / WebAuthn (Passwordless Login): Adding biometric / hardware-key login (e.g., via @simplewebauthn/server and @simplewebauthn/browser) instantly puts your project ahead of 99% of student/fresher auth repos.
+- **Password Security:** Argon2id hashing (`64 MB` memory, constant-time verification) with timing-attack and email-enumeration defenses.
+- **Dual-Token Architecture:** Short-lived in-memory Access JWT (`HS256`) + opaque `HttpOnly` Refresh Token cookie.
+- **Token Family Rotation & Reuse Detection:** Tracks device session families with a **10-second Redis grace window** for concurrent tabs. Replaying a revoked token nukes the entire session family.
+- **Instant Revocation:** Redis-cached `tokenVersion` checks allow `logout-all` and password resets to invalidate unexpired Access JWTs immediately.
+- **Multi-Factor & Passwordless Auth:**
+  - **TOTP 2FA** (QR code setup + 8 single-use hashed recovery codes)
+  - **WebAuthn Passkeys** (`@simplewebauthn/server` registration & login)
+  - **OAuth 2.0 with PKCE (`S256`)** for Google & GitHub with safe account linking
+- **Hardening & Observability:**
+  - Redis-backed rate limiting (`authGeneralLimiter`, `loginLimiter`, `emailActionLimiter`)
+  - Account lockout tracking per `email + IP`
+  - CSRF `Origin` validation middleware
+  - **RBAC** (`requireRole`) & Admin security panel endpoints
+  - Immutable `AuditLog` tracking login, 2FA, OAuth, passkey, and reuse-detection events
+- **Built-in Demo Simulator:** Isolated `/api/auth/demo/simulate-replay` endpoint to demonstrate token-family reuse detection without logging out the user.
 
-OAuth 2.0 / OIDC ("Continue with Google / GitHub") with Account Linking: Implement the Authorization Code flow with PKCE manually (not just Firebase/Auth0) and handle the edge case where a user signs up with email/password first and later links Google using the same verified email.
+---
 
-Immutable Security Audit Log: Store key security events (LOGIN_SUCCESS, LOGIN_FAILED, 2FA_ENABLED, PASSWORD_RESET, SESSION_REVOKED, REUSE_DETECTED) with IP, user-agent, and timestamp, and expose a "Recent Security Activity" table on your Dashboard.
+## Environment Variables
 
-RBAC + Admin Security Panel: Add a protected Admin view to inspect locked accounts, force-revoke any user's sessions (tokenVersion bump), and view reuse-detection alerts.
+Copy `.env.example` to `.env` and configure the following:
 
-API Keys / Service Tokens (Optional bonus): Let users generate scoped, hashed API keys (shown once, just like your recovery codes) for programmatic access.
+### Required
+| Variable | Example | Description |
+| :--- | :--- | :--- |
+| `PORT` | `5000` | Port for the Express server |
+| `NODE_ENV` | `development` | Set to `production` to enable `Secure` + `SameSite=None` cookies |
+| `MONGO_URI` | `mongodb://localhost:27017/authdb` | MongoDB connection string |
+| `REDIS_URL` | `redis://localhost:6379` | Redis URL (`rediss://` automatically enables TLS) |
+| `JWT_ACCESS_SECRET` | `your-64-char-random-secret` | Secret for signing HS256 Access JWTs |
+| `CLIENT_URL` | `http://localhost:5173` | Allowed frontend origin(s), comma-separated (no trailing slash) |
+| `ALLOWED_ORIGINS` | `http://localhost:5173` | Allowed origins for CSRF `verifyOrigin` middleware |
 
-2. Testing & Hardening (What Senior Engineers Look For)
-Automated Security Test Suite (Jest/Vitest + Supertest): Write integration tests specifically proving your hardest security guarantees work:
+### Optional (Defaults / Feature-Specific)
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `ACCESS_TOKEN_TTL` | `15m` | Access JWT expiration |
+| `REFRESH_TOKEN_TTL_DAYS` | `7` | Refresh token lifetime in days |
+| `DISABLE_RATE_LIMIT` | `false` | Set `true` in non-production for load testing |
+| `BACKEND_URL` | `http://localhost:5000` | Public backend URL used to build OAuth callback URIs |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | — | Enables Google OAuth 2.0 login |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | — | Enables GitHub OAuth 2.0 login |
+| `WEBAUTHN_RP_NAME` | `AuthEngine` | Relying party display name for Passkeys |
+| `WEBAUTHN_RP_ID` | `localhost` | Relying party domain for Passkeys |
+| `WEBAUTHN_ORIGIN` | `http://localhost:5173` | Expected frontend origin for WebAuthn verification |
 
-Replaying a revoked refresh token nukes the entire familyId.
+---
 
-Changing a password or calling logout-all immediately invalidates an unexpired Access JWT via Redis tokenVersion.
+## API Overview
 
-Concurrent refresh requests don't falsely trigger reuse detection.
+| Group | Base Path | Key Endpoints |
+| :--- | :--- | :--- |
+| **Core Auth** | `/api/auth` | `POST /register`, `POST /login`, `POST /refresh`, `POST /logout`, `POST /logout-all`, `GET /me` |
+| **Email & Password** | `/api/auth` | `POST /verify-email`, `POST /resend-verification`, `POST /forgot-password`, `POST /reset-password` |
+| **2FA (TOTP)** | `/api/auth` | `POST /2fa/setup`, `POST /2fa/enable`, `POST /2fa/verify-login` |
+| **Sessions & Logs** | `/api/auth` | `GET /sessions`, `DELETE /sessions/:familyId`, `GET /audit-logs` |
+| **Passkeys** | `/api/auth/passkey` | `POST /register/options`, `POST /register/verify`, `POST /login/options`, `POST /login/verify`, `GET /`, `DELETE /:id` |
+| **OAuth 2.0** | `/api/auth/oauth` | `GET /:provider`, `GET /:provider/callback` (`google`, `github`) |
+| **Admin (RBAC)** | `/api/admin` | `GET /users`, `GET /alerts`, `GET /locked-accounts`, `DELETE /locked-accounts`, `POST /users/:userId/revoke-sessions` |
+| **Demo** | `/api/auth/demo` | `POST /simulate-replay` |
+| **Health** | `/health` | `GET /health` (returns server & Redis ping status) |
 
-Timing-attack / enumeration defenses return identical status codes and messages for existing vs. non-existing emails.
+---
 
-Rate Limiting backed by Redis (rate-limit-redis): Move your rate limiters off in-memory storage into Redis so limits stay consistent across multiple server instances (and add a clean dev bypass so local testing stays painless).
+## Requirements
 
-Load Testing & Metrics: Run a quick load test (like you did on TranscribeX with Locust or k6) comparing Redis-cached tokenVersion checks vs. hitting MongoDB on every /me request. Putting concrete latency/RPS numbers on your resume makes a massive difference.
+- **Node.js** `>= 18.0.0` (Node 20/24 LTS recommended)
+- Running **MongoDB** and **Redis** instances (local or managed, e.g., MongoDB Atlas + Upstash Redis)
 
-3. Deployment & Portfolio Polish
-Live Demo + Interactive Security Demo Mode: Deploy the frontend (Vercel) and backend (Render/Railway/AWS EC2) with proper HttpOnly; Secure; SameSite cookies and CORS. Add a small "Simulate Token Replay Attack" button on the dashboard so an interviewer can click it and watch the backend nuke the session family in real time.
+---
 
-Architecture Diagram & Threat Model in README.md: Include a clear Mermaid sequence diagram for:
+## Scripts (Inside Scaffolded App)
 
-Refresh Token Rotation + Reuse Detection
+```bash
+npm run dev    # Runs with Node --watch for local development
+npm start      # Runs node src/server.js for production
+```
 
-Redis-cached tokenVersion revocation
+---
 
-2FA challenge flow
+## License
 
-Resume Bullet Example (Once Done)
-Engineered a production-grade custom authentication engine (Node.js, Express, MongoDB, Redis) featuring Argon2id hashing, familyId-based rotating refresh tokens with replay-attack reuse detection, Redis-cached tokenVersion instant revocation, TOTP 2FA with single-use recovery codes, and automated security integration tests.
-
-If you want to tackle the single highest-ROI upgrade next, would you rather build the Security Audit Log + Dashboard view, automated Jest/Supertest security tests, or OAuth 2.0 (Google/GitHub) account linking?>
-
-
-//* Load Testing command=>
-docker run --rm -i -v "${PWD}:/scripts" -e BASE_URL=http://host.docker.internal:5000 -e ACCESS_TOKEN=<your_access_token_without_quotes> grafana/k6 run /scripts/tests/load_test_me.js
+MIT

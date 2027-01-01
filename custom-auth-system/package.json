@@ -1,16 +1,33 @@
 {
-  "name": "custom-auth-system",
+  "name": "@shu7620/create-auth",
   "version": "1.0.0",
-  "description": "",
+  "description": "Scaffold a production-grade Node.js, MongoDB & Redis auth system into your project.",
   "main": "index.js",
+  "bin": {
+    "create-auth": "./bin/cli.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    ".env.example",
+    "README.md"
+  ],
   "scripts": {
     "dev": "nodemon src/server.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "cli",
+    "scaffold",
+    "auth",
+    "express",
+    "jwt",
+    "mongodb",
+    "redis"
+  ],
+  "author": "Shubham Mandal",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@simplewebauthn/server": "^14.2.1",
