@@ -1,6 +1,8 @@
 <div align="center">
 
 # Custom Production-Grade Authentication System
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://frontend-eta-dun-54.vercel.app)
+[![Backend API](https://img.shields.io/badge/Backend_API-AWS_Lambda-FF9900?style=for-the-badge&logo=awslambda&logoColor=white)](https://tu7vjfwifim56wtq4wlrwpvui40qjhoq.lambda-url.ap-south-1.on.aws/health)
 
 **A full-stack, security-first authentication engine built from scratch—engineered for real-world session security, token-family rotation, passwordless authentication, and observability.**
 
@@ -12,6 +14,8 @@
 [![AWS Lambda](https://img.shields.io/badge/AWS_Lambda-Serverless-FF9900?style=for-the-badge&logo=awslambda&logoColor=white)](https://aws.amazon.com/lambda/)
 [![Vercel](https://img.shields.io/badge/Vercel-Frontend-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
+
+
 
 [Architecture](#-core-architecture) • [Security Features](#-security-features) • [Threat Model](#-threat-model) • [Tech Stack](#-tech-stack) • [Benchmarks](#-verification--load-benchmarks) • [Deployment & Packaging](#-deployment--packaging)
 
