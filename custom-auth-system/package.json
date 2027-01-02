@@ -1,6 +1,6 @@
 {
   "name": "@shu7620/auth-engine",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Reusable Express, MongoDB & Redis authentication engine with Argon2id, JWT rotation, 2FA, Passkeys, and OAuth 2.0 PKCE.",
   "type": "module",
   "main": "./src/index.js",

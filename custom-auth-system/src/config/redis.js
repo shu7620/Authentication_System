@@ -5,9 +5,16 @@ let _redisClient = null;
 
 export const initRedis = (url) => {
   const redisUrl = url || getAuthConfig().redisUrl;
+
+  if (!redisUrl) {
+    throw new Error(
+      "Redis URL is not defined. Pass redisUrl to createAuth() or set REDIS_URL."
+    );
+  }
+
   _redisClient = new Redis(redisUrl, {
     maxRetriesPerRequest: 3,
-    ...(redisUrl?.startsWith("rediss://") && {
+    ...(redisUrl.startsWith("rediss://") && {
       tls: { rejectUnauthorized: true },
     }),
     retryStrategy(times) {
@@ -18,8 +25,9 @@ export const initRedis = (url) => {
   _redisClient.on("connect", () => {
     console.log("Redis Connected Successfully!");
   });
+
   _redisClient.on("error", (err) => {
-    console.log("Redis Connection Error: ", err.message);
+    console.log("Redis Connection Error:", err.message || err.code || err);
   });
 
   return _redisClient;
@@ -32,7 +40,6 @@ export const getRedisClient = () => {
   return _redisClient;
 };
 
-// Keep backwards compatibility if you don't want to rename `redisClient` in every file right away:
 export const redisClient = new Proxy(
   {},
   {
