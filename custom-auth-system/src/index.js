@@ -3,7 +3,7 @@ import { setAuthConfig } from "./core/config.js";
 import { connectDB } from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import { requireAuth } from "./middleware/auth.middleware.js";
-import { requireRole } from "./middleware/role.middleware.js";
+import { requireRole } from "./middleware/rbac.middleware.js";
 import { logAuditEvent } from "./utils/auditLogger.js";
 
 /**
